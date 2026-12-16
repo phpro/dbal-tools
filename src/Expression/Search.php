@@ -34,7 +34,7 @@ final readonly class Search implements Expression
     ): self {
         return new self(
             $expressions,
-            ILike::escape($searchQuery),
+            LikePattern::escape($searchQuery),
             $likeValueExpressionProvider,
         );
     }
