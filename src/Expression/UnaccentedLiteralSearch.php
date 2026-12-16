@@ -49,11 +49,7 @@ final readonly class UnaccentedLiteralSearch implements Expression
         return Composite::or(
             ...$this->expressions->traverse(
                 static fn (Expression $expression): Expression => Comparison::greaterThan(
-                    new SqlExpression(sprintf(
-                        'strpos(%s, %s)',
-                        (new Lower(new Unaccent($expression)))->toSQL(),
-                        $needle->toSQL(),
-                    )),
+                    new Strpos(new Lower(new Unaccent($expression)), $needle),
                     SqlExpression::int(0),
                 )
             )
