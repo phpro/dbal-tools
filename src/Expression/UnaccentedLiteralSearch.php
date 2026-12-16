@@ -12,6 +12,9 @@ namespace Phpro\DbalTools\Expression;
  * characters through that unaccent maps onto LIKE characters afterwards, such as the fullwidth ％ and ＿, and which
  * characters those are depends on the unaccent rules file of the database.
  *
+ * The pattern is a scalar subquery, so PostgreSQL builds it once per query instead of once per row:
+ * unaccent() is STABLE, and PostgreSQL does not reuse the result of a STABLE expression across rows in a filter.
+ *
  * Requires the PostgreSQL unaccent extension: CREATE EXTENSION IF NOT EXISTS unaccent.
  *
  * @psalm-import-type ValueExpressionProvider from Search
@@ -34,7 +37,7 @@ final readonly class UnaccentedLiteralSearch implements Expression
     public function toSQL(): string
     {
         $pattern = SqlExpression::parenthesized(
-            "'%' || ".self::escapeLikeCharacters(
+            "SELECT '%' || ".self::escapeLikeCharacters(
                 new Unaccent(($this->valueExpressionProvider)($this->searchQuery))
             )->toSQL()." || '%'"
         );

@@ -840,11 +840,11 @@ $qb->where(
 ```
 
 ```sql
-unaccent(users.username) ILIKE ('%' || replace(replace(replace(unaccent(:dcValue1), '\', '\\'), '%', '\%'), '_', '\_') || '%')
+unaccent(users.username) ILIKE (SELECT '%' || replace(replace(replace(unaccent(:dcValue1), '\', '\\'), '%', '\%'), '_', '\_') || '%')
 -- :dcValue1 = '50%' for the term 50%
 ```
 
-The term is unaccented before it is escaped, both in SQL.
+The term is unaccented before it is escaped, both in SQL, in a subquery that PostgreSQL evaluates once per query instead of once per row.
 Do not build this from `Search::literal()` and `Unaccent`: that escapes first, and `unaccent()` then turns characters such as the fullwidth `％` and `＿` into wildcards.
 
 `UnaccentedLiteralSearch` and `Unaccent` need the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
