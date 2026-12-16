@@ -24,10 +24,24 @@ abstract class DoctrineValidatorTestCase extends ConstraintValidatorTestCase
      */
     abstract protected static function schemaTables(): array;
 
+    /**
+     * List the PostgreSQL extensions that should be created for the test.
+     * The test database is built from the schema classes instead of migrations,
+     * so an extension that a migration creates has to be listed here.
+     *
+     * @return list<non-empty-string>
+     */
+    protected static function schemaExtensions(): array
+    {
+        return [];
+    }
+
     public static function setUpBeforeClass(): void
     {
         static::overrideDbalTypes();
-        SchemaManager::instance()->createTables(static::schemaTables());
+        $schemaManager = SchemaManager::instance();
+        $schemaManager->createExtensions(static::schemaExtensions());
+        $schemaManager->createTables(static::schemaTables());
     }
 
     abstract protected function createFixtures(): void;
