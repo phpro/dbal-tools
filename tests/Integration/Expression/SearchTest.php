@@ -175,6 +175,20 @@ final class SearchTest extends DbalReaderTestCase
                 ['id' => '3f0b6a2e-5c1d-4e8f-9a7b-1c2d3e4f5a60'],
             ],
         ];
+        yield 'empty-term-matches-every-row' => [
+            '',
+            [
+                ['id' => '2183c064-ad4c-44e1-94c1-48f5f86d0720'],
+                ['id' => '720c1ae9-61bd-44fd-babf-4519912b9ba8'],
+                ['id' => 'a91b4b25-5567-43bd-9e9b-461fadcd6ddc'],
+                ['id' => '672a61cc-2bad-4b3c-8cf5-5a5c54891274'],
+                ['id' => '12addfcb-b642-4d4c-8652-6a9c00481248'],
+                ['id' => '3f0b6a2e-5c1d-4e8f-9a7b-1c2d3e4f5a60'],
+                ['id' => '8d4c2b1a-7e6f-4a5b-8c9d-0e1f2a3b4c5d'],
+                ['id' => 'b7e1c9d3-2f4a-4b6c-9d8e-7a6b5c4d3e2f'],
+                ['id' => 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b'],
+            ],
+        ];
         yield 'fullwidth-percent-sign-that-unaccent-maps-to-a-percent-sign' => [
             '％',
             [

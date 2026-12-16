@@ -15,6 +15,9 @@ namespace Phpro\DbalTools\Expression;
  * The unaccented query is a scalar subquery, so PostgreSQL builds it once per query instead of once per row:
  * unaccent() is STABLE, and PostgreSQL does not reuse the result of a STABLE expression across rows in a filter.
  *
+ * The query is lowercased under the database's default collation and every expression under its own, so an
+ * expression with another collation, such as a Turkish one, can miss a match that ILIKE would find.
+ *
  * A pg_trgm index can serve LIKE and ILIKE but not strpos(), and an index on unaccent() itself is not possible,
  * so this search does not use an index.
  *

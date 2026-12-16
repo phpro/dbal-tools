@@ -845,6 +845,7 @@ strpos(LOWER(unaccent(users.username)), (SELECT LOWER(unaccent(:dcValue1)))) > 0
 ```
 
 It looks the term up as a substring with `strpos()`, so there is no LIKE pattern and nothing to escape. The unaccented term is a subquery that PostgreSQL evaluates once per query instead of once per row.
+The term is lowercased under the database's default collation and each column under its own, so a column with another collation, such as a Turkish one, can miss a match that `ILIKE` would find.
 Do not build this from `Search::literal()` and `Unaccent`: that escapes first, and `unaccent()` then turns characters such as the fullwidth `％` and `＿` into wildcards.
 
 `UnaccentedLiteralSearch` and `Unaccent` need the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
