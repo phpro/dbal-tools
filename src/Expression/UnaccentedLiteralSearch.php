@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Phpro\DbalTools\Expression;
 
 /**
- * Matches the search query case- and accent-insensitively against every expression, with a % or _ in the query
- * matching that character instead of acting as a wildcard.
+ * Matches the search query case- and accent-insensitively against every expression, as a plain substring: a % or _
+ * in the query is just a character.
  *
- * The query is unaccented before its LIKE characters are escaped, and both happen in SQL. Escaping first would let
- * characters through that unaccent maps onto LIKE characters afterwards, such as the fullwidth ％ and ＿, and which
- * characters those are depends on the unaccent rules file of the database.
+ * It searches with strpos() instead of ILIKE, so there is no pattern and nothing to escape. Escaping a LIKE pattern
+ * would have to happen after unaccent(), because unaccent() maps characters such as the fullwidth ％ and ＿ onto LIKE
+ * characters, and which characters those are depends on the unaccent rules file of the database.
  *
- * The pattern is a scalar subquery, so PostgreSQL builds it once per query instead of once per row:
+ * The unaccented query is a scalar subquery, so PostgreSQL builds it once per query instead of once per row:
  * unaccent() is STABLE, and PostgreSQL does not reuse the result of a STABLE expression across rows in a filter.
+ *
+ * A pg_trgm index can serve LIKE and ILIKE but not strpos(), and an index on unaccent() itself is not possible,
+ * so this search does not use an index.
  *
  * Requires the PostgreSQL unaccent extension: CREATE EXTENSION IF NOT EXISTS unaccent.
  *
@@ -22,7 +25,7 @@ namespace Phpro\DbalTools\Expression;
 final readonly class UnaccentedLiteralSearch implements Expression
 {
     /**
-     * @param ValueExpressionProvider $valueExpressionProvider receives the search query as typed, without wildcards
+     * @param ValueExpressionProvider $valueExpressionProvider receives the search query as typed
      */
     public function __construct(
         private Expressions $expressions,
@@ -36,39 +39,21 @@ final readonly class UnaccentedLiteralSearch implements Expression
      */
     public function toSQL(): string
     {
-        $pattern = SqlExpression::parenthesized(
-            "SELECT '%' || ".self::escapeLikeCharacters(
-                new Unaccent(($this->valueExpressionProvider)($this->searchQuery))
-            )->toSQL()." || '%'"
+        $needle = SqlExpression::parenthesized(
+            'SELECT '.(new Lower(new Unaccent(($this->valueExpressionProvider)($this->searchQuery))))->toSQL()
         );
 
         return Composite::or(
             ...$this->expressions->traverse(
-                static fn (Expression $expression): Expression => new ILike(new Unaccent($expression), $pattern)
+                static fn (Expression $expression): Expression => Comparison::greaterThan(
+                    new SqlExpression(sprintf(
+                        'strpos(%s, %s)',
+                        (new Lower(new Unaccent($expression)))->toSQL(),
+                        $needle->toSQL(),
+                    )),
+                    SqlExpression::int(0),
+                )
             )
         )->toSQL();
-    }
-
-    private static function escapeLikeCharacters(Expression $value): Expression
-    {
-        return self::replace(
-            self::replace(
-                self::replace($value, '\\', '\\\\'),
-                '%',
-                '\\%',
-            ),
-            '_',
-            '\\_',
-        );
-    }
-
-    private static function replace(Expression $value, string $search, string $replacement): Expression
-    {
-        return new SqlExpression(sprintf(
-            'replace(%s, %s, %s)',
-            $value->toSQL(),
-            (new LiteralString($search))->toSQL(),
-            (new LiteralString($replacement))->toSQL(),
-        ));
     }
 }

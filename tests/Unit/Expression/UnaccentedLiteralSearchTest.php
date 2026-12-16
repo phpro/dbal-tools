@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 final class UnaccentedLiteralSearchTest extends TestCase
 {
     #[Test]
-    public function it_builds_the_pattern_once_in_a_subquery(): void
+    public function it_finds_the_unaccented_query_as_a_substring_computed_once(): void
     {
         $search = new UnaccentedLiteralSearch(
             new Expressions(new SqlExpression('first_name'), new SqlExpression('last_name')),
@@ -21,10 +21,11 @@ final class UnaccentedLiteralSearchTest extends TestCase
             static fn (string $value): SqlExpression => SqlExpression::parameter(':term'),
         );
 
-        $pattern = "(SELECT '%' || replace(replace(replace(unaccent(:term), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')";
+        $needle = '(SELECT LOWER(unaccent(:term)))';
 
         self::assertSame(
-            '(unaccent(first_name) ILIKE '.$pattern.' OR unaccent(last_name) ILIKE '.$pattern.')',
+            '(strpos(LOWER(unaccent(first_name)), '.$needle.') > 0'
+            .' OR strpos(LOWER(unaccent(last_name)), '.$needle.') > 0)',
             $search->toSQL(),
         );
     }
