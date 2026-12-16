@@ -448,6 +448,16 @@ final class UsersRepositoryTest extends DbalTestCase
 }
 ```
 
+The test database is built from your `Table` and `Sequence` classes, not from your migrations.
+When a query needs a PostgreSQL extension that a migration creates, list it in `schemaExtensions()`:
+
+```php
+protected static function schemaExtensions(): array
+{
+    return ['unaccent'];
+}
+```
+
 ### The DbalReaderTestCase class
 
 If you have a class that performs a very specific database lookup, you can use the `DbalReaderTestCase` class.
@@ -807,6 +817,57 @@ A few notable places:
 * Every column enum can be used directly as part of an SQL expression.
 * There is a `Phpro\DbalTools\Query\CompositeQuery` that can be used to build composite queries (CTEs)
 * Inside the `Phpro\DbalTools\Expression` namespace, you can find a lot of classes that can be used to build partial SQL expressions.
+
+## Searching
+
+`Search` matches a term case-insensitively against one or more expressions with `ILIKE '%term%'`.
+A `%` or `_` in the term acts as a wildcard. Use `Search::literal()` when the term comes from user input and should match those characters literally.
+
+Use `UnaccentedLiteralSearch` to ignore accents as well, so `francois` finds `François`. It matches literally too:
+
+```php
+use Phpro\DbalTools\Expression\Expressions;
+use Phpro\DbalTools\Expression\Search;
+use Phpro\DbalTools\Expression\UnaccentedLiteralSearch;
+
+$qb->where(
+    (new UnaccentedLiteralSearch(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    ))->toSQL()
+);
+```
+
+```sql
+unaccent(users.username) ILIKE ('%' || replace(replace(replace(unaccent(:dcValue1), '\', '\\'), '%', '\%'), '_', '\_') || '%')
+-- :dcValue1 = '50%' for the term 50%
+```
+
+The term is unaccented before it is escaped, both in SQL.
+Do not build this from `Search::literal()` and `Unaccent`: that escapes first, and `unaccent()` then turns characters such as the fullwidth `％` and `＿` into wildcards.
+
+`UnaccentedLiteralSearch` and `Unaccent` need the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
+A query built with `Unaccent` cannot use an index: PostgreSQL marks `unaccent()` as STABLE, so it cannot be indexed itself, and an index on an IMMUTABLE wrapper function is not used for `unaccent(...)`.
+
+When you build a LIKE pattern yourself, for example a prefix match, escape the user input with `ILike::escape()` so it matches literally:
+
+```php
+use Phpro\DbalTools\Expression\Factory\NamedParameter;
+use Phpro\DbalTools\Expression\ILike;
+
+$qb->where(
+    new ILike(
+        UsersTableColumns::Username->column(),
+        NamedParameter::createForTableColumn($qb, UsersTableColumns::Username, ILike::escape($prefix).'%'),
+    )->toSQL()
+);
+```
+
+```sql
+users.username ILIKE :dcValue1
+-- :dcValue1 = 'jo\_%' for the prefix jo_
+```
 
 ## Large IN lists
 
