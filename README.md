@@ -449,7 +449,7 @@ final class UsersRepositoryTest extends DbalTestCase
 ```
 
 The test database is built from your `Table` and `Sequence` classes, not from your migrations.
-When a query needs a PostgreSQL extension that a migration creates, list it in `schemaExtensions()`:
+When a query needs a PostgreSQL extension that a migration creates, list it in `schemaExtensions()`. The `DoctrineValidatorTestCase` below supports it too:
 
 ```php
 protected static function schemaExtensions(): array
@@ -820,10 +820,52 @@ A few notable places:
 
 ## Searching
 
-`Search` matches a term case-insensitively against one or more expressions with `ILIKE '%term%'`.
-A `%` or `_` in the term acts as a wildcard. Use `Search::literal()` when the term comes from user input and should match those characters literally.
+`Search` matches a term case-insensitively against one or more expressions, anywhere in their value:
 
-Use `UnaccentedLiteralSearch` to ignore accents as well, so `francois` finds `François`. It matches literally too:
+```php
+use Phpro\DbalTools\Expression\Expressions;
+use Phpro\DbalTools\Expression\Search;
+
+$qb->where(
+    (new Search(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    ))->toSQL()
+);
+```
+
+A `%` or `_` in the term acts as a wildcard.
+When the term comes from user input, use `Search::literal()` with the same arguments, so those characters match literally:
+
+```php
+$qb->where(
+    Search::literal(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    )->toSQL()
+);
+```
+
+When you build a LIKE pattern yourself, for example a prefix match, escape the user input with `LikePattern::escape()`:
+
+```php
+use Phpro\DbalTools\Expression\Factory\NamedParameter;
+use Phpro\DbalTools\Expression\ILike;
+use Phpro\DbalTools\Expression\LikePattern;
+
+$qb->where(
+    new ILike(
+        UsersTableColumns::Username->column(),
+        NamedParameter::createForTableColumn($qb, UsersTableColumns::Username, LikePattern::escape($prefix).'%'),
+    )->toSQL()
+);
+```
+
+### Ignoring accents
+
+`UnaccentedLiteralSearch` also ignores accents, so `francois` finds `François`, and it always matches the term literally:
 
 ```php
 use Phpro\DbalTools\Expression\Expressions;
@@ -839,36 +881,9 @@ $qb->where(
 );
 ```
 
-```sql
-strpos(LOWER(unaccent(users.username)), (SELECT LOWER(unaccent(:dcValue1)))) > 0
--- :dcValue1 = '50%' for the term 50%
-```
-
-It looks the term up as a substring with `strpos()`, so there is no LIKE pattern and nothing to escape. The unaccented term is a subquery that PostgreSQL evaluates once per query instead of once per row.
-The term is lowercased under the database's default collation and each column under its own, so a column with another collation, such as a Turkish one, can miss a match that `ILIKE` would find.
-Do not build this from `Search::literal()` and `Unaccent`: that escapes first, and `unaccent()` then turns characters such as the fullwidth `％` and `＿` into wildcards.
-
-`UnaccentedLiteralSearch` and `Unaccent` need the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
-A query built with `Unaccent` cannot use an index: PostgreSQL marks `unaccent()` as STABLE, so it cannot be indexed itself, and an index on an IMMUTABLE wrapper function is not used for `unaccent(...)`. A `pg_trgm` index would not serve `strpos()` either.
-
-When you build a LIKE pattern yourself, for example a prefix match, escape the user input with `ILike::escape()` so it matches literally:
-
-```php
-use Phpro\DbalTools\Expression\Factory\NamedParameter;
-use Phpro\DbalTools\Expression\ILike;
-
-$qb->where(
-    new ILike(
-        UsersTableColumns::Username->column(),
-        NamedParameter::createForTableColumn($qb, UsersTableColumns::Username, ILike::escape($prefix).'%'),
-    )->toSQL()
-);
-```
-
-```sql
-users.username ILIKE :dcValue1
--- :dcValue1 = 'jo\_%' for the prefix jo_
-```
+It needs the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
+It cannot use an index.
+A column with a non-default collation, such as a Turkish one, can miss matches that `ILIKE` would find.
 
 ## Large IN lists
 
