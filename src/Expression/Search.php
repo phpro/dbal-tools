@@ -23,6 +23,23 @@ final readonly class Search implements Expression
     }
 
     /**
+     * Matches the search query literally: a % or _ in it matches that character instead of acting as a wildcard.
+     *
+     * @param ValueExpressionProvider $likeValueExpressionProvider
+     */
+    public static function literal(
+        Expressions $expressions,
+        string $searchQuery,
+        \Closure $likeValueExpressionProvider,
+    ): self {
+        return new self(
+            $expressions,
+            LikePattern::escape($searchQuery),
+            $likeValueExpressionProvider,
+        );
+    }
+
+    /**
      * @return ValueExpressionProvider
      */
     public static function queryBuilderPlaceholderValueProvider(

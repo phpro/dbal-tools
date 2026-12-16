@@ -54,6 +54,18 @@ abstract class DbalTestCase extends TestCase
     }
 
     /**
+     * List the PostgreSQL extensions that should be created for the test.
+     * The test database is built from the schema classes instead of migrations,
+     * so an extension that a migration creates has to be listed here.
+     *
+     * @return list<non-empty-string>
+     */
+    protected static function schemaExtensions(): array
+    {
+        return [];
+    }
+
+    /**
      * In this method, you can override or add dbal types.
      */
     protected static function overrideDbalTypes(): void
@@ -64,6 +76,7 @@ abstract class DbalTestCase extends TestCase
     {
         static::overrideDbalTypes();
         $schemaManager = SchemaManager::instance();
+        $schemaManager->createExtensions(static::schemaExtensions());
         $schemaManager->createTables(static::schemaTables());
         $schemaManager->createSequences(static::schemaSequences());
     }

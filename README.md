@@ -448,6 +448,16 @@ final class UsersRepositoryTest extends DbalTestCase
 }
 ```
 
+The test database is built from your `Table` and `Sequence` classes, not from your migrations.
+When a query needs a PostgreSQL extension that a migration creates, list it in `schemaExtensions()`. The `DoctrineValidatorTestCase` below supports it too:
+
+```php
+protected static function schemaExtensions(): array
+{
+    return ['unaccent'];
+}
+```
+
 ### The DbalReaderTestCase class
 
 If you have a class that performs a very specific database lookup, you can use the `DbalReaderTestCase` class.
@@ -807,6 +817,73 @@ A few notable places:
 * Every column enum can be used directly as part of an SQL expression.
 * There is a `Phpro\DbalTools\Query\CompositeQuery` that can be used to build composite queries (CTEs)
 * Inside the `Phpro\DbalTools\Expression` namespace, you can find a lot of classes that can be used to build partial SQL expressions.
+
+## Searching
+
+`Search` matches a term case-insensitively against one or more expressions, anywhere in their value:
+
+```php
+use Phpro\DbalTools\Expression\Expressions;
+use Phpro\DbalTools\Expression\Search;
+
+$qb->where(
+    (new Search(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    ))->toSQL()
+);
+```
+
+A `%` or `_` in the term acts as a wildcard.
+When the term comes from user input, use `Search::literal()` with the same arguments, so those characters match literally:
+
+```php
+$qb->where(
+    Search::literal(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    )->toSQL()
+);
+```
+
+When you build a LIKE pattern yourself, for example a prefix match, escape the user input with `LikePattern::escape()`:
+
+```php
+use Phpro\DbalTools\Expression\Factory\NamedParameter;
+use Phpro\DbalTools\Expression\ILike;
+use Phpro\DbalTools\Expression\LikePattern;
+
+$qb->where(
+    new ILike(
+        UsersTableColumns::Username->column(),
+        NamedParameter::createForTableColumn($qb, UsersTableColumns::Username, LikePattern::escape($prefix).'%'),
+    )->toSQL()
+);
+```
+
+### Ignoring accents
+
+`UnaccentedLiteralSearch` also ignores accents, so `francois` finds `François`, and it always matches the term literally:
+
+```php
+use Phpro\DbalTools\Expression\Expressions;
+use Phpro\DbalTools\Expression\Search;
+use Phpro\DbalTools\Expression\UnaccentedLiteralSearch;
+
+$qb->where(
+    (new UnaccentedLiteralSearch(
+        new Expressions(UsersTableColumns::Username->column()),
+        $term,
+        Search::queryBuilderPlaceholderValueProvider($qb),
+    ))->toSQL()
+);
+```
+
+It needs the PostgreSQL `unaccent` extension: create it in a migration with `CREATE EXTENSION IF NOT EXISTS unaccent`, and list it in `schemaExtensions()` in your tests.
+It cannot use an index.
+A column with a non-default collation, such as a Turkish one, can miss matches that `ILIKE` would find.
 
 ## Large IN lists
 
