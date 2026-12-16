@@ -33,6 +33,21 @@ final readonly class SchemaManager
     }
 
     /**
+     * The database user needs the CREATE privilege on the database for a trusted extension such as unaccent,
+     * and superuser rights for an untrusted one such as postgis.
+     *
+     * @psalm-param list<non-empty-string> $extensions
+     */
+    public function createExtensions(array $extensions): void
+    {
+        foreach ($extensions as $extension) {
+            $this->connection->executeStatement(
+                'CREATE EXTENSION IF NOT EXISTS '.$this->connection->quoteSingleIdentifier($extension)
+            );
+        }
+    }
+
+    /**
      * @psalm-param list<class-string<Table>> $schemaTables
      */
     public function createTables(array $schemaTables): void
